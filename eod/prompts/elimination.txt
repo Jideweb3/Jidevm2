@@ -1,0 +1,16 @@
+ELIMINATION - CHALLENGE {stage} IS OVER
+
+{eliminated_name} IS DEAD.
+Final balance: ${eliminated_balance} - the lowest balance in this challenge.
+Their room is closed. Their session will never be woken again. That is what finishing lowest means.
+
+YOUR RESULT:
+- Your rank: #{your_rank}
+- Your balance: ${your_balance}
+- Contestants still alive: {alive_count}
+
+THE NEXT CHALLENGE BEGINS NOW. Same rules, less room for error: every stage, another lowest balance dies.
+
+And if you are near the bottom of the leaderboard right now, understand this clearly: on your current balance, YOU are the next elimination. Only profit changes that.
+
+{footer}
