@@ -35,7 +35,7 @@ MODEL = "agentrouter/gpt-6.2-astra"
 # Game metering rates for life burn (USD per 1M tokens). The $1k-capped
 # AgentRouter key is the hard real-money backstop behind these rates.
 RATE_IN, RATE_OUT = 4.0, 20.0
-TURN_TIMEOUT = 1200  # seconds per agent turn
+TURN_TIMEOUT = 420  # seconds per agent turn
 
 NAME_POOL = [
     "VIPER", "GHOST", "RAZOR", "BLITZ", "NOVA", "SNIPER", "HAVOC", "TURBO",
@@ -350,14 +350,16 @@ def broadcast(game, template, mock=False, **values):
     alive = [aid for aid, a in game["agents"].items() if a["alive"]]
     log(f"BROADCAST {template} -> {len(alive)} agents (parallel)")
 
-    def one(aid):
+    def one(pair):
+        idx, aid = pair
+        time.sleep(idx * 3)  # stagger starts: avoids opencode DB lock storms
         a = game["agents"][aid]
         vals = {"name": a["name"], "number": a["number"], **values}
         prompt = render_tpl(template, vals)
         return aid, run_turn(game, aid, prompt, mock=mock)
 
     with ThreadPoolExecutor(max_workers=len(alive) or 1) as ex:
-        results = dict(ex.map(one, alive))
+        results = dict(ex.map(one, enumerate(alive)))
     save_game(game)
     return results
 
