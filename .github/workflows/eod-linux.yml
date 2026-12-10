@@ -1,0 +1,68 @@
+name: Earn or Die — Linux
+
+# Round 2 on a Linux runner: the stack (OpenCode 1.19.5 + Astra) is
+# proven on Linux (the pilot). The game is launched with setsid so
+# GitHub's per-step orphan cleanup cannot kill it, then a keep-alive
+# step holds the runner for the full session.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install OpenCode (pinned to the pilot-proven version)
+        run: |
+          npm install -g --allow-scripts=opencode-ai opencode-ai@1.19.5
+          opencode --version
+
+      - name: Write secrets to files
+        env:
+          EOD_KEY: ${{ secrets.EOD_AGENTROUTER_KEY }}
+          EOD_PUSH: ${{ secrets.EOD_PUSH_SECRET }}
+        run: |
+          test -n "$EOD_KEY" || { echo "EOD_AGENTROUTER_KEY secret missing"; exit 1; }
+          test -n "$EOD_PUSH" || { echo "EOD_PUSH_SECRET secret missing"; exit 1; }
+          printf '%s' "$EOD_KEY" > eod/.agentrouter-key
+          printf '%s' "$EOD_PUSH" > eod/.push-secret
+          chmod 600 eod/.agentrouter-key eod/.push-secret
+
+      - name: Setup game
+        working-directory: eod
+        run: python orchestrator.py setup
+
+      - name: Warm up OpenCode (must pass — this is the canary)
+        working-directory: eod
+        timeout-minutes: 6
+        run: |
+          room=$(ls -d game/rooms/*/ | head -1)
+          cd "$room"
+          opencode run --format json -m agentrouter/gpt-6.2-astra --auto "Reply with exactly: OK"
+
+      - name: Start pusher and THE GAME (detached via setsid)
+        working-directory: eod
+        run: |
+          setsid nohup python live/push_live.py > game/pusher.log 2>&1 < /dev/null &
+          setsid nohup python -u orchestrator.py run-game --stages 3 --stage-minutes 30 --heartbeat-minutes 5 --target 110 > game/game.log 2>&1 < /dev/null &
+          sleep 5
+          echo "launched; processes:"
+          pgrep -af "orchestrator.py" || true
+
+      - name: Keep alive (about 5h30)
+        run: |
+          for i in $(seq 1 66); do
+            echo "Game running - block $i of 66"
+            sleep 300
+          done
