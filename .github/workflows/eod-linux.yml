@@ -79,9 +79,21 @@ jobs:
           echo "launched; processes:"
           pgrep -af "orchestrator.py" || true
 
-      - name: Keep alive (about 5h30)
+      - name: Keep alive until game finishes (max about 5h30)
         run: |
           for i in $(seq 1 66); do
+            if grep -q "WINNER" eod/game/game.log 2>/dev/null; then echo "Game finished"; break; fi
             echo "Game running - block $i of 66"
             sleep 300
           done
+
+      - name: Preserve agent rooms (champion memory)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eod-rooms
+          path: |
+            eod/game/rooms/*/strategy.md
+            eod/game/rooms/*/TURN_LOG.md
+            eod/game/game.log
+          if-no-files-found: ignore
