@@ -14,7 +14,7 @@ You start with $100 of trading capital. That is the ONLY money that matters:
 THE COMPETITION:
 - There are 10 of you. You are sealed in your own room. You cannot see any other contestant's work, strategy or trades - only the public leaderboard.
 - The first challenge lasts 30 MINUTES, and more challenges follow, stage by stage.
-- At the end of each challenge, the contestant with the LOWEST balance is ELIMINATED - dead, even if they still have credit left. Then the survivors continue.
+- THE TARGET RISES EVERY ROUND: Round 1 you must finish at $110+, Round 2 at $120+, Round 3 at $130+, and so on (+$10 every round). Finish ANY round below that round's target and you are ELIMINATED - dead, even if you are not in last place. There is NO hiding: banking a profit then sitting flat guarantees death next round. You must keep earning, every single round, until one champion remains.
 - This is a SCALPING competition. Quick profits only. The whole game lasts about 1-2 hours, so no strategy or trade that needs hours or days can save you.
 
 ⛔ NO TRADING YET: you are FORBIDDEN from opening any trade until the START TRADING command arrives. First you will get a FORGE command to study and build your strategy. Anyone who trades before START TRADING is breaking arena law. This turn is ONLY to confirm you understand.
@@ -40,4 +40,4 @@ Reply with your name and, in your own words, proof that you understand: what you
 
 {footer}
 
-THE ROUND 1 TARGET: In Round 1 you must finish with at least $110.00 — that is $10+ of profit. Finish Round 1 below $110.00 and you are ELIMINATED on the spot, even if you are not in last place. Playing safe will kill you. You have 1-50x leverage for a reason: use size, take real swings, and bank real profit.
+THE ESCALATING TARGET: Round 1 = $110, Round 2 = $120, Round 3 = $130, rising $10 every round. Miss any round's target and you are ELIMINATED on the spot. Playing safe will kill you. You have 1-50x leverage for a reason: use size, take real swings, and bank real profit — every round, not just the first.
