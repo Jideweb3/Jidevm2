@@ -34,7 +34,7 @@ ENGINE_URL = "http://127.0.0.1:8791"
 MODEL = "gpt-6.1-sol"  # Xingchi GPT group, via Codex
 # Game metering rates for life burn (USD per 1M tokens). Xingchi quota
 # ($600/day check-in) is the real backstop behind these rates.
-RATE_IN, RATE_OUT = 4.0, 20.0
+RATE_IN, RATE_OUT = 0.0, 0.0  # NO API COST (Jide, 2026-12-10): $100 is pure trading capital
 TURN_TIMEOUT = 600  # seconds per agent turn
 
 NAME_POOL = [
