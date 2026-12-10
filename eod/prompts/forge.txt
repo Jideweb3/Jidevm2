@@ -11,7 +11,7 @@ Do this:
    - Your stop loss
    - Your take profit
    - How much of your balance you will risk per trade
-4. Be thorough. Thinking costs you NOTHING in this game - only bad trades cost you. The target is +$10 profit in Round 1: finish at $110+ or you are eliminated.
+4. Be thorough. Thinking costs you NOTHING in this game - only bad trades cost you. The target rises $10 EVERY round: $110 in Round 1, $120 in Round 2, $130 in Round 3. Miss any round's target and you are eliminated. Build a strategy that keeps earning round after round - a one-round trick then hiding flat is a death sentence.
 
 When you are done, report back with a summary of EXACTLY 3 lines: your asset, your entry trigger, your stop/target.
 
