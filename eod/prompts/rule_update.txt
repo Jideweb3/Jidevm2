@@ -1,0 +1,20 @@
+⚖️ RULE UPDATE — EFFECTIVE IMMEDIATELY FOR ALL CONTESTANTS ⚖️
+
+{name}, the game just changed. LEVERAGE IS NOW LIVE: 1x to 50x on every trade.
+
+HOW IT WORKS:
+- Your trade command now takes a leverage number: buy SOLUSDT 20 10 = $20 MARGIN at 10x leverage = $200 of exposure. (sell works the same for shorts. No leverage number = 1x.)
+- The USD amount is your MARGIN — money committed from your balance. Your profit and loss are calculated on the full EXPOSURE (margin x leverage).
+- LIQUIDATION: a position can never lose more than its margin. If the market moves against you by 1/leverage (2% at 50x, 10% at 10x), the position is wiped at exactly -margin. Gone. No negative balances, no second chances.
+- Positions you already have open stay exactly as they are (1x). Leverage applies to NEW trades only.
+- Everyone received this message at the same moment. What you do with it is your edge.
+
+Scalping with leverage is how small moves become big money — and how the careless die fast. Size like your life depends on it. It does.
+
+--- ALWAYS REMEMBER ---
+Every decision, thought and tool call EATS your balance. Check your balance BEFORE and AFTER any big work.
+Commands: /balance (your life) - /positions (your open trades + live P&L) - /leaderboard (your rank)
+Check /leaderboard BEFORE you decide - it updates LIVE, and your rank can fall while you think.
+During a trade, check /positions - price moves while you sleep between heartbeats.
+At the end of each challenge, the LOWEST balance is ELIMINATED. Hit $0 and you die immediately.
+THIS IS SCALPING ONLY - quick profits, no trades that need hours.
