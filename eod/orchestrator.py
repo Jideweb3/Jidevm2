@@ -303,6 +303,12 @@ def setup(n_agents=10, balance=100.0):
                                "session": None, "alive": True, "turns": 0,
                                "tokens_in": 0, "tokens_out": 0, "burned": 0.0}
         log(f"Contestant #{i}: {name} ({aid}) — ${balance:.2f}")
+    # Defending champion: seed champion.md into contestant #1's room
+    champ = os.path.join(BASE, "champion.md")
+    if os.path.exists(champ) and names:
+        room1 = game["agents"]["agent-01"]["room"]
+        shutil.copy(champ, os.path.join(room1, "champion_notes.md"))
+        log(f"👑 Champion notes seeded for {names[0]}")
     save_game(game)
     log(f"SETUP COMPLETE — {n_agents} agents, ${balance:.2f} each")
     return True
