@@ -1,9 +1,11 @@
 name: Earn or Die — Linux
 
-# Round 2 on a Linux runner: the stack (OpenCode 1.19.5 + Astra) is
-# proven on Linux (the pilot). The game is launched with setsid so
-# GitHub's per-step orphan cleanup cannot kill it, then a keep-alive
-# step holds the runner for the full session.
+# Round 2 on a Linux runner, brain = Xingchi gpt-6.1-sol via Codex.
+# AgentRouter never answers from GitHub datacenter IPs (canaries 0-for-4,
+# 2026-12-10); Xingchi answered plain turns from the runner in 45s and
+# tool turns complete (free-tier queueing can be slow). The game is
+# launched with setsid so GitHub's per-step orphan cleanup cannot kill
+# it, then a keep-alive step holds the runner for the full session.
 
 on:
   workflow_dispatch:
@@ -23,33 +25,45 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install OpenCode (pinned to the pilot-proven version)
+      - name: Install Codex
         run: |
-          npm install -g --allow-scripts=opencode-ai opencode-ai@1.19.5
-          opencode --version
+          npm install -g @openai/codex
+          codex --version
 
       - name: Write secrets to files
         env:
-          EOD_KEY: ${{ secrets.EOD_AGENTROUTER_KEY }}
+          EOD_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
           EOD_PUSH: ${{ secrets.EOD_PUSH_SECRET }}
         run: |
-          test -n "$EOD_KEY" || { echo "EOD_AGENTROUTER_KEY secret missing"; exit 1; }
+          test -n "$EOD_KEY" || { echo "EOD_XINGCHI_KEY secret missing"; exit 1; }
           test -n "$EOD_PUSH" || { echo "EOD_PUSH_SECRET secret missing"; exit 1; }
-          printf '%s' "$EOD_KEY" > eod/.agentrouter-key
+          printf '%s' "$EOD_KEY" > eod/.xingchi-key
           printf '%s' "$EOD_PUSH" > eod/.push-secret
-          chmod 600 eod/.agentrouter-key eod/.push-secret
+          chmod 600 eod/.xingchi-key eod/.push-secret
 
       - name: Setup game
         working-directory: eod
         run: python orchestrator.py setup
 
-      - name: Warm up OpenCode (must pass — this is the canary)
+      - name: Warm up Codex+Xingchi (must pass — this is the canary)
         working-directory: eod
-        timeout-minutes: 6
+        timeout-minutes: 10
+        env:
+          XINGCHI_API_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
         run: |
           room=$(ls -d game/rooms/*/ | head -1)
           cd "$room"
-          opencode run --format json -m agentrouter/gpt-6.2-astra --auto "Reply with exactly: OK"
+          export CODEX_HOME="$PWD/codex-home"
+          for attempt in 1 2 3; do
+            echo "canary attempt $attempt"
+            if timeout 180 codex exec --json --skip-git-repo-check -s workspace-write "Run the shell command: echo CANARY-OK — then reply with exactly what it printed." </dev/null | tee /tmp/canary.jsonl | grep -q "CANARY-OK"; then
+              echo "CANARY PASSED on attempt $attempt"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "CANARY FAILED after 3 attempts"
+          exit 1
 
       - name: Start pusher and THE GAME (detached via setsid)
         working-directory: eod
