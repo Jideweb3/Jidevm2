@@ -34,10 +34,12 @@ jobs:
         env:
           EOD_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
           EOD_PUSH: ${{ secrets.EOD_PUSH_SECRET }}
+          EOD_KEY2: ${{ secrets.EOD_XINGCHI_KEY2 }}
         run: |
           test -n "$EOD_KEY" || { echo "EOD_XINGCHI_KEY secret missing"; exit 1; }
           test -n "$EOD_PUSH" || { echo "EOD_PUSH_SECRET secret missing"; exit 1; }
           printf '%s' "$EOD_KEY" > eod/.xingchi-key
+          if [ -n "$EOD_KEY2" ]; then printf '%s' "$EOD_KEY2" > eod/.xingchi-key-2; chmod 600 eod/.xingchi-key-2; echo "second Xingchi key present: agents 6-10 split onto it"; fi
           printf '%s' "$EOD_PUSH" > eod/.push-secret
           chmod 600 eod/.xingchi-key eod/.push-secret
 
