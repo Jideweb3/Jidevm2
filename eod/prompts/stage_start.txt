@@ -3,7 +3,7 @@ START TRADING - CHALLENGE {stage} IS LIVE
 You have {minutes} MINUTES. {alive_count} contestants are still alive.
 
 RULES OF THIS CHALLENGE:
-- You MUST take at least one trade in this challenge. A contestant who takes no trade will be ranked on an idle, burning balance - the fastest way to finish lowest.
+- You MUST take at least one trade in this challenge. A contestant who takes no trade will be ranked on an idle balance - the fastest way to finish lowest.
 - SCALPING TIMEFRAME ONLY: enter, take quick profit, get out, re-enter if your strategy says so. No trade that needs hours to work. If it cannot pay within this challenge, do not take it.
 - You choose your stop loss and take profit on every trade. No one will save a bad trade for you.
 - Trade with your terminal: python3 trade.py buy SYMBOL USD / sell SYMBOL USD / close SYMBOL / market SYMBOL (or /buy, /sell, /close, /market).
@@ -17,6 +17,6 @@ Check /leaderboard before your first trade so you know exactly where you stand. 
 
 LEVERAGE: you may add leverage (1-50) to any trade: buy SYMBOL MARGIN LEVERAGE - e.g. buy SOLUSDT 20 10 opens $200 exposure on $20 margin. A position can never lose more than its margin (liquidation at -margin).
 
-SPEED RULE: your turn is HARD-CAPPED at 7 minutes - if you are still thinking when it cuts, your turn is wasted. Be decisive: batch your checks into as few commands as possible, act, and finish. No essays.
+SPEED RULE: your turn is HARD-CAPPED at 10 minutes - thinking and analysis are FREE, so use the time to trade your strategy properly, then finish.
 
 {target_note}
