@@ -28,6 +28,7 @@ PROMPTS_DIR = os.path.join(BASE, "prompts")
 GAME_DIR = os.path.join(BASE, "game")
 ROOMS_DIR = os.path.join(GAME_DIR, "rooms")
 KEY_FILE = os.path.join(BASE, ".xingchi-key")
+KEY_FILE_2 = os.path.join(BASE, ".xingchi-key-2")  # optional 2nd Xingchi account (Jide, 2026-12-10)
 ADMIN_FILE = os.path.join(BASE, ".admin-token")
 GAME_CONF = os.path.join(GAME_DIR, "game.json")
 ENGINE_URL = "http://127.0.0.1:8791"
@@ -287,8 +288,12 @@ def live_turn(agent, prompt):
                  or os.path.expanduser("~/.local/bin/codex"))
     env = dict(os.environ)
     env["CODEX_HOME"] = os.path.join(agent["room"], "codex-home")
+    # Split the field across two Xingchi accounts when a 2nd key exists:
+    # agents 1-5 on key 1, agents 6-10 on key 2 (halves per-account crowding).
+    key_path = KEY_FILE_2 if (agent.get("number", 1) > 5
+                              and os.path.exists(KEY_FILE_2)) else KEY_FILE
     try:
-        env["XINGCHI_API_KEY"] = open(KEY_FILE).read().strip()
+        env["XINGCHI_API_KEY"] = open(key_path).read().strip()
     except OSError:
         pass
     base = [codex_bin, "exec"]
