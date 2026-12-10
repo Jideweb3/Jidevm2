@@ -38,11 +38,16 @@ jobs:
           EOD_KEY3: ${{ secrets.EOD_XINGCHI_KEY3 }}
           EOD_KEY4: ${{ secrets.EOD_XINGCHI_KEY4 }}
           EOD_KEY5: ${{ secrets.EOD_XINGCHI_KEY5 }}
+          EOD_KEY6: ${{ secrets.EOD_XINGCHI_KEY6 }}
+          EOD_KEY7: ${{ secrets.EOD_XINGCHI_KEY7 }}
+          EOD_KEY8: ${{ secrets.EOD_XINGCHI_KEY8 }}
+          EOD_KEY9: ${{ secrets.EOD_XINGCHI_KEY9 }}
+          EOD_KEY10: ${{ secrets.EOD_XINGCHI_KEY10 }}
         run: |
           test -n "$EOD_KEY" || { echo "EOD_XINGCHI_KEY secret missing"; exit 1; }
           test -n "$EOD_PUSH" || { echo "EOD_PUSH_SECRET secret missing"; exit 1; }
           printf '%s' "$EOD_KEY" > eod/.xingchi-key
-          for n in 2 3 4 5; do v=$(eval echo \$EOD_KEY$n); if [ -n "$v" ]; then printf '%s' "$v" > eod/.xingchi-key-$n; chmod 600 eod/.xingchi-key-$n; echo "Xingchi key $n present"; fi; done
+          for n in 2 3 4 5 6 7 8 9 10; do v=$(eval echo \$EOD_KEY$n); if [ -n "$v" ]; then printf '%s' "$v" > eod/.xingchi-key-$n; chmod 600 eod/.xingchi-key-$n; echo "Xingchi key $n present"; fi; done
           printf '%s' "$EOD_PUSH" > eod/.push-secret
           chmod 600 eod/.xingchi-key eod/.push-secret
 
