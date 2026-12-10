@@ -79,7 +79,7 @@ jobs:
         working-directory: eod
         run: |
           setsid nohup python live/push_live.py > game/pusher.log 2>&1 < /dev/null &
-          setsid nohup python -u orchestrator.py run-game --stages 3 --stage-minutes 30 --heartbeat-minutes 5 --target 110 > game/game.log 2>&1 < /dev/null &
+          setsid nohup python -u orchestrator.py run-game --stages 3 --stage-minutes 30 --heartbeat-minutes 0 --target 110 > game/game.log 2>&1 < /dev/null &
           sleep 5
           echo "launched; processes:"
           pgrep -af "orchestrator.py" || true
