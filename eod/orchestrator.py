@@ -288,10 +288,13 @@ def live_turn(agent, prompt):
                  or os.path.expanduser("~/.local/bin/codex"))
     env = dict(os.environ)
     env["CODEX_HOME"] = os.path.join(agent["room"], "codex-home")
-    # Split the field across two Xingchi accounts when a 2nd key exists:
-    # agents 1-5 on key 1, agents 6-10 on key 2 (halves per-account crowding).
-    key_path = KEY_FILE_2 if (agent.get("number", 1) > 5
-                              and os.path.exists(KEY_FILE_2)) else KEY_FILE
+    # Split the field across Xingchi accounts (Jide, 2026-12-10): use every
+    # key file present (.xingchi-key, -2, -3, -4, -5), agents round-robin so
+    # 5 keys = 2 agents per pipe, 2 keys = 5 per pipe, 1 key = all on one.
+    key_files = [KEY_FILE] + [os.path.join(BASE, f".xingchi-key-{i}")
+                              for i in range(2, 6)
+                              if os.path.exists(os.path.join(BASE, f".xingchi-key-{i}"))]
+    key_path = key_files[(agent.get("number", 1) - 1) % len(key_files)]
     try:
         env["XINGCHI_API_KEY"] = open(key_path).read().strip()
     except OSError:
