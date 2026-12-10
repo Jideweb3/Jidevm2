@@ -5,7 +5,7 @@ Your current state:
 - Your rank: #{rank}
 - Your open positions: {positions_summary}
 
-The market did not wait for you. Your open positions have been moving the whole time you were asleep between heartbeats - check /positions NOW to see their live P&L before you decide anything.
+NO SLEEP: you wake again immediately after this turn. Check /positions NOW for live P&L, manage your trades actively, and do not leave a bleeding position unmanaged.
 
 Decide, based on YOUR strategy:
 - HOLD a position that is still working
