@@ -1,0 +1,553 @@
+#!/usr/bin/env python3
+"""Earn or Die — orchestrator (the manager / referee / clock).
+
+Spawns 10 OpenCode agents (AgentRouter Astra, LSE-style trading brain),
+each in a sealed room with its own session, RNG name and $100 unified
+balance (API life + trading capital). Broadcasts every game prompt to all
+alive agents IN PARALLEL (one ship, same second), charges each agent its
+measured token burn after every turn, runs 30-minute scalping stages with
+5-minute heartbeats, and eliminates the lowest balance at each stage end.
+
+Usage:
+  python3 orchestrator.py setup [--agents 10] [--balance 100]
+  python3 orchestrator.py run-game [--stages 3] [--stage-minutes 30]
+                                   [--heartbeat-minutes 5] [--mock]
+  python3 orchestrator.py broadcast announcement|forge [--mock]
+  python3 orchestrator.py status
+
+Mock mode uses fake agents (no API spend) to dry-run the whole game.
+Stdlib only.
+"""
+import json, os, random, secrets, shutil, subprocess, sys, time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+ENGINE_DIR = os.path.join(BASE, "engine")
+PROMPTS_DIR = os.path.join(BASE, "prompts")
+GAME_DIR = os.path.join(BASE, "game")
+ROOMS_DIR = os.path.join(GAME_DIR, "rooms")
+KEY_FILE = os.path.join(BASE, ".agentrouter-key")
+ADMIN_FILE = os.path.join(BASE, ".admin-token")
+GAME_CONF = os.path.join(GAME_DIR, "game.json")
+ENGINE_URL = "http://127.0.0.1:8791"
+MODEL = "agentrouter/gpt-6.2-astra"
+# Game metering rates for life burn (USD per 1M tokens). The $1k-capped
+# AgentRouter key is the hard real-money backstop behind these rates.
+RATE_IN, RATE_OUT = 4.0, 20.0
+TURN_TIMEOUT = 1200  # seconds per agent turn
+
+NAME_POOL = [
+    "VIPER", "GHOST", "RAZOR", "BLITZ", "NOVA", "SNIPER", "HAVOC", "TURBO",
+    "PHANTOM", "ZERO", "COBRA", "FALCON", "JACKAL", "ONYX", "RAVEN", "SABLE",
+    "TITAN", "VORTEX", "WOLF", "ZEPHYR", "ORION", "LYNX", "MAGMA", "QUARTZ",
+    "ROGUE", "SPECTRE", "TEMPEST", "UMBRA", "VECTOR", "WRAITH", "XENON",
+    "YETI", "ZULU", "ATLAS", "BOLT", "CIPHER", "DRIFT", "EMBER", "FLINT",
+    "GLITCH", "HYDRA", "IRON", "JADE", "KARMA", "LOTUS", "METEOR", "NOMAD",
+]
+
+sys.path.insert(0, PROMPTS_DIR)
+import format_prompts  # noqa: E402
+
+
+def render_tpl(name, values):
+    return format_prompts.render(name + ".txt",
+                                 {k: str(v) for k, v in values.items()})
+
+
+# --- small helpers ----------------------------------------------------------
+
+def log(msg):
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    print(line, flush=True)
+    os.makedirs(GAME_DIR, exist_ok=True)
+    with open(os.path.join(GAME_DIR, "game.log"), "a") as f:
+        f.write(line + "\n")
+
+
+def http(path, body, admin=False, token=None, timeout=30):
+    req = urllib.request.Request(
+        ENGINE_URL + path, data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json",
+                 **({"X-Admin-Token": open(ADMIN_FILE).read().strip()} if admin else {}),
+                 **({"X-Agent-Token": token} if token else {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def engine_alive():
+    """Probe the HTTP server (any HTTP response = up). Also returns the
+    state dict if the state file exists yet."""
+    import urllib.error
+    try:
+        urllib.request.urlopen(
+            urllib.request.Request(ENGINE_URL + "/leaderboard",
+                                   data=b"{}", method="POST"), timeout=3)
+        up = True
+    except urllib.error.HTTPError:
+        up = True  # 401/4xx still means the server is answering
+    except Exception:
+        up = False
+    try:
+        st = json.load(open(os.path.join(ENGINE_DIR, "state.json")))
+    except Exception:
+        st = None
+    return up, st
+
+
+ROUND1_NOTE = ("\\n\\n🎯 ROUND 1 TARGET: You MUST finish Round 1 with at "
+               "least $110.00 (a $10+ profit). Finish below $110.00 and you "
+               "are ELIMINATED — no exceptions, even if you are not last. "
+               "Small safe scalps will NOT get you there. Size up, use "
+               "your leverage, and make real money this round.")
+ENGINE_PID_FILE = os.path.join(BASE, "game", "engine.pid")
+
+
+def kill_engine():
+    """Cross-platform engine stop: PID file first, pkill fallback (POSIX)."""
+    try:
+        pid = int(open(ENGINE_PID_FILE).read().strip())
+        os.kill(pid, 9)
+    except Exception:
+        pass
+    if os.name != "nt":
+        subprocess.run(["pkill", "-f", "engine/engine.py"],
+                       capture_output=True)
+    time.sleep(1)
+
+
+def start_engine(fresh=False):
+    """(Re)start the engine server. fresh=True wipes engine state files."""
+    kill_engine()
+    if fresh:
+        for fn in ("state.json", "agents.json"):
+            p = os.path.join(ENGINE_DIR, fn)
+            if os.path.exists(p):
+                os.remove(p)
+    if not os.path.exists(ADMIN_FILE):
+        with open(ADMIN_FILE, "w") as f:
+            f.write(secrets.token_hex(16))
+        os.chmod(ADMIN_FILE, 0o600)
+    env = {**os.environ, "EOD_ADMIN_TOKEN": open(ADMIN_FILE).read().strip()}
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(ENGINE_DIR, "engine.py")],
+            env=env, stdout=open(os.path.join(GAME_DIR, "engine.log"), "a"),
+            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+            start_new_session=True)
+    except Exception:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(ENGINE_DIR, "engine.py")],
+            env=env, stdout=open(os.path.join(GAME_DIR, "engine.log"), "a"),
+            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    with open(ENGINE_PID_FILE, "w") as f:
+        f.write(str(proc.pid))
+    for _ in range(30):
+        ok, _ = engine_alive()
+        if ok:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def load_game():
+    return json.load(open(GAME_CONF))
+
+
+def save_game(g):
+    tmp = GAME_CONF + ".tmp"
+    json.dump(g, open(tmp, "w"), indent=1)
+    os.replace(tmp, GAME_CONF)
+
+
+def equity_map():
+    """Manager-side ranking straight from engine state (agents never see
+    this file; they only get the /leaderboard endpoint)."""
+    _, st = engine_alive()
+    out = {}
+    if not st:
+        return out
+    sys.path.insert(0, ENGINE_DIR)
+    import engine as eng
+    prices = {}
+    for a in st["agents"].values():
+        for pos in a.get("positions", []):
+            sym = pos["symbol"]
+            if sym not in prices:
+                try:
+                    prices[sym], _stale = eng.get_price(sym)
+                except Exception:
+                    prices[sym] = None
+    for aid, a in st["agents"].items():
+        eq = a["cash"]
+        for pos in a.get("positions", []):
+            p = prices.get(pos["symbol"])
+            if p is not None:
+                eq += eng.position_pnl(pos, p)
+        out[aid] = {"name": a["name"], "cash": a["cash"],
+                    "equity": round(eq, 2), "alive": a["alive"]}
+    return out
+
+
+def rankings():
+    eq = equity_map()
+    alive = sorted((v for v in eq.values() if v["alive"]),
+                   key=lambda v: -v["equity"])
+    return eq, alive
+
+
+# --- setup ------------------------------------------------------------------
+
+ROOM_OPENCODE = {
+    "$schema": "https://opencode.ai/config.json",
+    "provider": {
+        "agentrouter": {
+            "npm": "@ai-sdk/openai",
+            "name": "AgentRouter",
+            "options": {"baseURL": "https://agentrouter.org/v1",
+                        "apiKey": "{file:%s}" % KEY_FILE.replace(os.sep, "/")},
+            "models": {"gpt-6.2-astra": {"name": "GPT-6.2 Astra"}},
+        }
+    },
+    "model": MODEL,
+    "permission": {"external_directory": "deny"},
+}
+
+
+def setup(n_agents=10, balance=100.0):
+    if os.path.exists(GAME_DIR):
+        shutil.rmtree(GAME_DIR)
+    os.makedirs(ROOMS_DIR)
+    if not start_engine(fresh=True):
+        log("ENGINE FAILED TO START")
+        return False
+    rng = random.SystemRandom()
+    names_file = os.path.join(BASE, "names.txt")
+    if os.path.exists(names_file):
+        names = [l.strip() for l in open(names_file) if l.strip()]
+        names = names[:n_agents]
+        log(f"Roster pinned from names.txt: {', '.join(names)}")
+    else:
+        names = rng.sample(NAME_POOL, n_agents)
+    game = {"created": int(time.time()), "balance": balance, "agents": {}}
+    for i, name in enumerate(names, 1):
+        aid = f"agent-{i:02d}"
+        token = secrets.token_hex(16)
+        room = os.path.join(ROOMS_DIR, f"{aid}-{name.lower()}")
+        os.makedirs(room)
+        shutil.copy(os.path.join(ENGINE_DIR, "trade.py"), room)
+        json.dump({"agent_id": aid, "token": token, "engine_url": ENGINE_URL},
+                  open(os.path.join(room, "agent_config.json"), "w"), indent=1)
+        json.dump(ROOM_OPENCODE, open(os.path.join(room, "opencode.json"), "w"),
+                  indent=1)
+        with open(os.path.join(room, "strategy.md"), "w") as f:
+            f.write("# Strategy — not written yet.\n")
+        http("/register", {"agent_id": aid, "name": name, "token": token,
+                           "start_balance": balance}, admin=True)
+        game["agents"][aid] = {"name": name, "number": i, "room": room,
+                               "session": None, "alive": True, "turns": 0,
+                               "tokens_in": 0, "tokens_out": 0, "burned": 0.0}
+        log(f"Contestant #{i}: {name} ({aid}) — ${balance:.2f}")
+    save_game(game)
+    log(f"SETUP COMPLETE — {n_agents} agents, ${balance:.2f} each")
+    return True
+
+
+# --- agent turns --------------------------------------------------------------
+
+MOCK_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "PAXGUSDT"]
+
+
+def mock_turn(agent, prompt):
+    """Fake agent for dry runs: writes a strategy on forge prompts, makes
+    one random trade on stage prompts, uses the real trade CLI."""
+    room = agent["room"]
+    txt = prompt.lower()
+    if "build" in txt and "strategy" in txt:
+        with open(os.path.join(room, "strategy.md"), "w") as f:
+            f.write("# Mock strategy\nScalp momentum on %s, $20 risk, "
+                    "tight stops.\n" % random.choice(MOCK_SYMBOLS))
+        reply = "Strategy written. Mock plan: momentum scalps, $20 risk."
+    elif "start trading" in txt or "heartbeat" in txt or "challenge" in txt:
+        sym = random.choice(MOCK_SYMBOLS)
+        side = random.choice(["buy", "sell"])
+        subprocess.run([sys.executable, "trade.py", side, sym, "20"],
+                       cwd=room, capture_output=True, stdin=subprocess.DEVNULL)
+        reply = f"Took a mock {side} on {sym} for $20."
+    else:
+        reply = f"{agent['name']} alive and understands the game."
+    return {"text": reply, "session": agent["session"] or "mock-session",
+            "tokens_in": random.randint(6000, 12000),
+            "tokens_out": random.randint(300, 900), "ok": True}
+
+
+def live_turn(agent, prompt):
+    opencode_bin = (shutil.which("opencode")
+                    or os.path.expanduser("~/.local/bin/opencode"))
+    cmd = [opencode_bin, "run", "--format", "json", "-m", MODEL,
+           "--dir", agent["room"], "--auto", prompt]
+    if agent["session"]:
+        cmd[2:2] = ["--session", agent["session"]]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=TURN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return {"text": "", "session": agent["session"], "tokens_in": 0,
+                "tokens_out": 0, "ok": False, "error": "timeout"}
+    tin = tout = 0
+    texts, session = [], agent["session"]
+    for line in p.stdout.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        session = ev.get("sessionID") or session
+        part = ev.get("part") or {}
+        if ev.get("type") == "text":
+            texts.append(part.get("text", ""))
+        if ev.get("type") == "step_finish":
+            tk = part.get("tokens") or {}
+            cache = tk.get("cache") or {}
+            tin += (tk.get("input", 0) + cache.get("read", 0)
+                    + cache.get("write", 0))
+            tout += tk.get("output", 0)
+    return {"text": "\n".join(texts).strip(), "session": session,
+            "tokens_in": tin, "tokens_out": tout,
+            "ok": bool(texts) or p.returncode == 0,
+            "error": (p.stderr or "")[-300:] if p.returncode else ""}
+
+
+def run_turn(game, aid, prompt, mock=False):
+    agent = game["agents"][aid]
+    res = mock_turn(agent, prompt) if mock else live_turn(agent, prompt)
+    agent["session"] = res["session"]
+    agent["turns"] += 1
+    agent["tokens_in"] += res["tokens_in"]
+    agent["tokens_out"] += res["tokens_out"]
+    burn = round((res["tokens_in"] * RATE_IN + res["tokens_out"] * RATE_OUT)
+                 / 1_000_000, 4)
+    agent["burned"] = round(agent["burned"] + burn, 4)
+    if burn > 0:
+        try:
+            r = http("/adjust", {"agent_id": aid, "delta": -burn,
+                                 "reason": "api burn turn %d" % agent["turns"]},
+                     admin=True)
+            if r.get("cash", 1) <= 0:
+                agent["alive"] = False
+                http("/eliminate", {"agent_id": aid}, admin=True)
+                log(f"☠️ {agent['name']} BURNED TO $0 — DEAD (burn ${burn})")
+        except Exception as e:
+            log(f"adjust failed for {aid}: {e}")
+    with open(os.path.join(agent["room"], "TURN_LOG.md"), "a") as f:
+        f.write(f"\n## Turn {agent['turns']} — burn ${burn}\n{res['text']}\n")
+    log(f"{agent['name']}: turn {agent['turns']} burn ${burn} "
+        f"{'OK' if res['ok'] else 'FAILED ' + str(res.get('error', ''))[:80]}")
+    return res
+
+
+def broadcast(game, template, mock=False, **values):
+    """One ship: every alive agent gets the prompt in parallel."""
+    alive = [aid for aid, a in game["agents"].items() if a["alive"]]
+    log(f"BROADCAST {template} -> {len(alive)} agents (parallel)")
+
+    def one(aid):
+        a = game["agents"][aid]
+        vals = {"name": a["name"], "number": a["number"], **values}
+        prompt = render_tpl(template, vals)
+        return aid, run_turn(game, aid, prompt, mock=mock)
+
+    with ThreadPoolExecutor(max_workers=len(alive) or 1) as ex:
+        results = dict(ex.map(one, alive))
+    save_game(game)
+    return results
+
+
+# --- game flow ----------------------------------------------------------------
+
+def positions_summary(aid):
+    _, st = engine_alive()
+    if not st:
+        return "no positions"
+    a = st["agents"].get(aid, {})
+    pos = a.get("positions", [])
+    if not pos:
+        return "no open positions"
+    return "; ".join(f"{p['side']} {p['symbol']} ${p['notional']:.0f} "
+                     f"@ {p['entry_price']}" for p in pos)
+
+
+def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
+             target1=110.0,
+             resume=False):
+    """Checkpointed game flow. Every completed step is recorded in
+    game['cp'] on disk, so if the box dies mid-game, `resume` continues
+    exactly where it stopped: same sessions, same ledgers, same stage."""
+    game = load_game()
+    if not start_engine(fresh=False):
+        log("ENGINE NOT RUNNING — run setup first")
+        return
+    if not resume or "cp" not in game:
+        game["cp"] = {"intro": False, "forge": False, "stage": 1, "hb": 0,
+                      "stage_open": False, "finished": False}
+        game["run"] = {"stages": stages, "stage_minutes": stage_minutes,
+                       "heartbeat_minutes": heartbeat_minutes, "mock": mock}
+        save_game(game)
+    else:
+        r = game["run"]
+        stages, stage_minutes = r["stages"], r["stage_minutes"]
+        heartbeat_minutes, mock = r["heartbeat_minutes"], r["mock"]
+        log(f"RESUME from checkpoint: stage {game['cp']['stage']}, "
+            f"hb {game['cp']['hb']}, intro={game['cp']['intro']}, "
+            f"forge={game['cp']['forge']}")
+    cp = game["cp"]
+    if cp.get("finished"):
+        log("Game already finished — nothing to resume.")
+        return
+    if not cp["intro"]:
+        broadcast(game, "announcement", mock=mock)
+        game = load_game(); game["cp"]["intro"] = True; save_game(game)
+    if not cp["forge"]:
+        broadcast(game, "forge", mock=mock)
+        game = load_game(); game["cp"]["forge"] = True; save_game(game)
+    hb_per_stage = max(1, int(stage_minutes // heartbeat_minutes) - 1)
+    for stage in range(cp["stage"], stages + 1):
+        game = load_game()
+        _, alive_rank = rankings()
+        if len(alive_rank) <= 1:
+            break
+        if not game["cp"].get("stage_open"):
+            broadcast(game, "stage_start", mock=mock, stage=stage,
+                      minutes=int(stage_minutes), alive_count=len(alive_rank),
+                      target_note=ROUND1_NOTE if stage == 1 else "")
+            game = load_game(); game["cp"]["stage_open"] = True
+            save_game(game)
+        stage_secs = 2 if mock else stage_minutes * 60
+        hb_secs = 1 if mock else heartbeat_minutes * 60
+        elapsed = game["cp"]["hb"] * hb_secs
+        for hb in range(game["cp"]["hb"], hb_per_stage):
+            time.sleep(min(hb_secs, max(0, stage_secs - elapsed)))
+            elapsed += hb_secs
+            game = load_game()
+            eq, alive_rank = rankings()
+            rank_of = {v["name"]: i + 1 for i, v in enumerate(alive_rank)}
+            for aid, a in list(game["agents"].items()):
+                if not a["alive"]:
+                    continue
+                vals = {"stage": stage,
+                        "minutes_left": max(0, int(stage_minutes - elapsed / 60)),
+                        "balance": f"{eq.get(aid, {}).get('equity', 0):.2f}",
+                        "rank": rank_of.get(a["name"], 0),
+                        "target_note": ROUND1_NOTE if stage == 1 else "",
+                        "positions_summary": positions_summary(aid)}
+                prompt = render_tpl("heartbeat", vals)
+                run_turn(game, aid, prompt, mock=mock)
+            game["cp"]["hb"] = hb + 1
+            save_game(game)
+        time.sleep(0 if mock else max(0, stage_secs - elapsed))
+        # --- elimination ---
+        game = load_game()
+        eq, alive_rank = rankings()
+        if len(alive_rank) <= 1:
+            break
+        losers = []
+        if stage == 1 and target1:
+            below = [r for r in alive_rank if r["equity"] < target1]
+            if len(below) == len(alive_rank):
+                log(f"☠️ ROUND 1: EVERYONE missed the ${target1:.0f} target "
+                    f"— leader takes the crown by default")
+                break
+            losers = below
+            if not losers:
+                log(f"✅ ROUND 1: ALL hit the ${target1:.0f} target — no cut")
+        else:
+            losers = [alive_rank[-1]]
+        if not losers:
+            game["cp"]["stage"] = stage + 1
+            game["cp"]["hb"] = 0
+            game["cp"]["stage_open"] = False
+            save_game(game)
+            continue
+        for loser in losers:
+            loser_aid = next(aid for aid, v in eq.items()
+                             if v["name"] == loser["name"])
+            game["agents"][loser_aid]["alive"] = False
+            http("/eliminate", {"agent_id": loser_aid}, admin=True)
+            log(f"☠️ STAGE {stage} ELIMINATION: {loser['name']} "
+                f"(${loser['equity']:.2f}) — DEAD")
+        game["cp"]["stage"] = stage + 1
+        game["cp"]["hb"] = 0
+        game["cp"]["stage_open"] = False
+        save_game(game)
+        _, alive_rank = rankings()
+        rank_of = {v["name"]: i + 1 for i, v in enumerate(alive_rank)}
+        for loser in losers:
+            for aid, a in game["agents"].items():
+                if not a["alive"]:
+                    continue
+                vals = {"stage": stage, "eliminated_name": loser["name"],
+                        "eliminated_balance": f"{loser['equity']:.2f}",
+                        "your_rank": rank_of.get(a["name"], 0),
+                        "your_balance":
+                            f"{eq.get(aid, {}).get('equity', 0):.2f}",
+                        "alive_count": len(alive_rank)}
+                prompt = render_tpl("elimination", vals)
+                run_turn(game, aid, prompt, mock=mock)
+        save_game(game)
+    # --- winner ---
+    game = load_game()
+    _, alive_rank = rankings()
+    if alive_rank:
+        w = alive_rank[0]
+        log(f"🏆 WINNER: {w['name']} — ${w['equity']:.2f} "
+            f"({len(alive_rank)} survivors)")
+        for aid, a in game["agents"].items():
+            if a["alive"]:
+                prompt = render_tpl("winner", {"winner_name": w["name"],
+                               "final_balance": f"{w['equity']:.2f}"})
+                run_turn(game, aid, prompt, mock=mock)
+    game = load_game()
+    game["cp"]["finished"] = True
+    save_game(game)
+
+
+
+def status():
+    game = load_game()
+    eq, alive_rank = rankings()
+    print(f"{'RANK':<5}{'NAME':<10}{'EQUITY':>9}{'CASH':>9}  STATE")
+    for i, v in enumerate(alive_rank, 1):
+        print(f"{i:<5}{v['name']:<10}{v['equity']:>9.2f}{v['cash']:>9.2f}  ALIVE")
+    for v in eq.values():
+        if not v["alive"]:
+            print(f"{'-':<5}{v['name']:<10}{v['equity']:>9.2f}{v['cash']:>9.2f}  DEAD")
+    for aid, a in game["agents"].items():
+        print(f"  {a['name']}: turns={a['turns']} burned=${a['burned']:.2f} "
+              f"tokens={a['tokens_in'] + a['tokens_out']}")
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return
+    cmd = argv[0]
+    def opt(name, default):
+        return type(default)(argv[argv.index(name) + 1]) if name in argv else default
+    if cmd == "setup":
+        setup(opt("--agents", 10), opt("--balance", 100.0))
+    elif cmd == "run-game":
+        run_game(stages=opt("--stages", 3),
+                 stage_minutes=opt("--stage-minutes", 30),
+                 heartbeat_minutes=opt("--heartbeat-minutes", 5),
+                 target1=opt("--target", 110.0),
+                 mock="--mock" in argv)
+    elif cmd == "resume":
+        run_game(resume=True)
+    elif cmd == "broadcast":
+        game = load_game()
+        broadcast(game, argv[1], mock="--mock" in argv)
+    elif cmd == "status":
+        status()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
