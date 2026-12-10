@@ -65,16 +65,17 @@ jobs:
           Restart-Service sshd
           Write-Host "SSH READY"
 
-      - name: Install Python and Node
-        shell: powershell
-        run: |
-          choco install python312 nodejs-lts -y --no-progress
-          Write-Host "TOOLS INSTALLED"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: Install OpenCode
         shell: powershell
         run: |
-          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm"
           npm install -g --allow-scripts=opencode-ai opencode-ai
           opencode --version
 
@@ -97,8 +98,8 @@ jobs:
         shell: powershell
         run: |
           cd C:\eod
-          C:\Python312\python.exe orchestrator.py setup
-          Start-Process C:\Python312\python.exe -ArgumentList "live/push_live.py" -WorkingDirectory "C:\eod" -WindowStyle Hidden
+          python orchestrator.py setup
+          Start-Process python -ArgumentList "live/push_live.py" -WorkingDirectory "C:\eod" -WindowStyle Hidden
           Write-Host "GAME SET UP, PUSHER RUNNING"
 
       - name: Warm up OpenCode (first run is slow; failure is not fatal)
@@ -106,7 +107,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 6
         run: |
-          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm"
           $room = Get-ChildItem "C:\eod\game\rooms" -Directory | Select-Object -First 1
           Push-Location $room.FullName
           opencode run --format json -m agentrouter/gpt-6.2-astra --auto "Reply with exactly: OK"
@@ -115,8 +115,7 @@ jobs:
       - name: START THE GAME (detached, logs to C:\eod\game\pc-game.log)
         shell: powershell
         run: |
-          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm;C:\Python312"
-          Start-Process C:\Python312\python.exe -ArgumentList "orchestrator.py run-game --stages 3 --stage-minutes 30 --heartbeat-minutes 5 --target 110" -WorkingDirectory "C:\eod" -RedirectStandardOutput "C:\eod\game\pc-game.log" -RedirectStandardError "C:\eod\game\pc-game.err" -WindowStyle Hidden
+          Start-Process python -ArgumentList "orchestrator.py run-game --stages 3 --stage-minutes 30 --heartbeat-minutes 5 --target 110" -WorkingDirectory "C:\eod" -RedirectStandardOutput "C:\eod\game\pc-game.log" -RedirectStandardError "C:\eod\game\pc-game.err" -WindowStyle Hidden
           Write-Host "GAME STARTED"
 
       - name: Keep alive (about 5h30)
