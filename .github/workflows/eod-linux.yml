@@ -35,11 +35,14 @@ jobs:
           EOD_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
           EOD_PUSH: ${{ secrets.EOD_PUSH_SECRET }}
           EOD_KEY2: ${{ secrets.EOD_XINGCHI_KEY2 }}
+          EOD_KEY3: ${{ secrets.EOD_XINGCHI_KEY3 }}
+          EOD_KEY4: ${{ secrets.EOD_XINGCHI_KEY4 }}
+          EOD_KEY5: ${{ secrets.EOD_XINGCHI_KEY5 }}
         run: |
           test -n "$EOD_KEY" || { echo "EOD_XINGCHI_KEY secret missing"; exit 1; }
           test -n "$EOD_PUSH" || { echo "EOD_PUSH_SECRET secret missing"; exit 1; }
           printf '%s' "$EOD_KEY" > eod/.xingchi-key
-          if [ -n "$EOD_KEY2" ]; then printf '%s' "$EOD_KEY2" > eod/.xingchi-key-2; chmod 600 eod/.xingchi-key-2; echo "second Xingchi key present: agents 6-10 split onto it"; fi
+          for n in 2 3 4 5; do v=$(eval echo \$EOD_KEY$n); if [ -n "$v" ]; then printf '%s' "$v" > eod/.xingchi-key-$n; chmod 600 eod/.xingchi-key-$n; echo "Xingchi key $n present"; fi; done
           printf '%s' "$EOD_PUSH" > eod/.push-secret
           chmod 600 eod/.xingchi-key eod/.push-secret
 
