@@ -149,11 +149,14 @@ def engine_alive():
     return up, st
 
 
-ROUND1_NOTE = ("\\n\\n🎯 ROUND 1 TARGET: You MUST finish Round 1 with at "
-               "least $110.00 (a $10+ profit). Finish below $110.00 and you "
-               "are ELIMINATED — no exceptions, even if you are not last. "
-               "Small safe scalps will NOT get you there. Size up, use "
-               "your leverage, and make real money this round.")
+def target_note(stage, target1=110.0):
+    t = target1 + (stage - 1) * 10.0
+    return (f"\\n\\n🎯 ROUND {stage} TARGET: You MUST finish Round {stage} "
+            f"with at least ${t:.2f}. The target rises $10 EVERY round "
+            f"($110 → $120 → $130 → …). Finish below ${t:.2f} and you "
+            f"are ELIMINATED — no exceptions, even if you are not last. "
+            f"Hiding flat after a good round WILL kill you next round. "
+            f"Keep trading, keep banking profit.")
 ENGINE_PID_FILE = os.path.join(BASE, "game", "engine.pid")
 
 
@@ -499,7 +502,7 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
         if not game["cp"].get("stage_open"):
             broadcast(game, "stage_start", mock=mock, stage=stage,
                       minutes=int(stage_minutes), alive_count=len(alive_rank),
-                      target_note=ROUND1_NOTE if stage == 1 else "")
+                      target_note=target_note(stage, target1))
             game = load_game(); game["cp"]["stage_open"] = True
             save_game(game)
         stage_secs = 2 if mock else stage_minutes * 60
@@ -524,7 +527,7 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
                         "minutes_left": max(0, int(stage_minutes - elapsed / 60)),
                         "balance": f"{eq.get(aid, {}).get('equity', 0):.2f}",
                         "rank": rank_of.get(a["name"], 0),
-                        "target_note": ROUND1_NOTE if stage == 1 else "",
+                        "target_note": target_note(stage, target1),
                         "positions_summary": positions_summary(aid)}
                 jobs.append((aid, prefix + render_tpl("heartbeat", vals)))
             # PARALLEL heartbeat: all agents wake together (was sequential —
@@ -544,18 +547,18 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
         eq, alive_rank = rankings()
         if len(alive_rank) <= 1:
             break
-        losers = []
-        if stage == 1 and target1:
-            below = [r for r in alive_rank if r["equity"] < target1]
-            if len(below) == len(alive_rank):
-                log(f"☠️ ROUND 1: EVERYONE missed the ${target1:.0f} target "
-                    f"— leader takes the crown by default")
-                break
-            losers = below
-            if not losers:
-                log(f"✅ ROUND 1: ALL hit the ${target1:.0f} target — no cut")
-        else:
-            losers = [alive_rank[-1]]
+        # Escalating target every round (Jide 2026-12-10): $110/$120/$130…
+        # Below target = dead, every round. No hiding flat.
+        stage_target = target1 + (stage - 1) * 10.0
+        below = [r for r in alive_rank if r["equity"] < stage_target]
+        if len(below) == len(alive_rank):
+            log(f"☠️ ROUND {stage}: EVERYONE missed the ${stage_target:.0f} "
+                f"target — leader takes the crown by default")
+            break
+        losers = below
+        if not losers:
+            log(f"✅ ROUND {stage}: ALL hit the ${stage_target:.0f} target "
+                f"— no cut, target rises again")
         if not losers:
             game["cp"]["stage"] = stage + 1
             game["cp"]["hb"] = 0
