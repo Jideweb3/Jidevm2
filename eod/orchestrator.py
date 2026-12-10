@@ -201,6 +201,7 @@ def rankings():
 ROOM_CODEX_CONFIG = """model = "gpt-6.1-sol"
 model_provider = "xingchi"
 approval_policy = "never"
+sandbox_mode = "workspace-write"
 
 [model_providers.xingchi]
 name = "Xingchi"
@@ -293,8 +294,7 @@ def live_turn(agent, prompt):
     base = [codex_bin, "exec"]
     if agent["session"]:
         base += ["resume", agent["session"]]
-    cmd = base + ["--json", "--skip-git-repo-check",
-                  "-s", "workspace-write", prompt]
+    cmd = base + ["--json", "--skip-git-repo-check", prompt]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True,
                            cwd=agent["room"], env=env,
