@@ -31,6 +31,8 @@ Symbols you may trade: BTCUSDT, ETHUSDT, SOLUSDT, PAXGUSDT (gold proxy), XRPUSDT
 You may choose any asset, any direction, any style - as long as it is scalping.
 You may think as deep as you want, backtest as much as you want, write code, simulate, analyse candles for as long as your turn allows - ALL of it is free, with no limits. Build the best strategy you possibly can.
 
+CHAMPION CHECK: if your room contains a file named champion_notes.md, read it NOW, before anything else — you are the DEFENDING CHAMPION returning to defend your crown, and those notes are your own playbook from your winning run.
+
 CONFIRM YOU ARE ALIVE:
 Reply with your name and, in your own words, proof that you understand: what your $100 is, what kills you, and what you must do to survive.
 
