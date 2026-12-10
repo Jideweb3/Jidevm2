@@ -1,0 +1,12 @@
+GAME OVER - EARN OR DIE HAS A WINNER
+
+{winner_name} WINS EARN OR DIE.
+Final balance: ${final_balance} - the highest balance standing when the final challenge ended.
+
+To the winner: you earned more than you burned, you out-traded and out-survived every other contestant in this game. The crown is yours.
+
+To the survivors: you lived to the end, but living was never the prize. The final standings are public - check /leaderboard to see exactly where you finished.
+
+To the eliminated: you already know. Lowest balance, closed room, silence.
+
+Final standings: check /leaderboard.
