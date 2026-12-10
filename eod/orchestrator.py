@@ -27,15 +27,15 @@ ENGINE_DIR = os.path.join(BASE, "engine")
 PROMPTS_DIR = os.path.join(BASE, "prompts")
 GAME_DIR = os.path.join(BASE, "game")
 ROOMS_DIR = os.path.join(GAME_DIR, "rooms")
-KEY_FILE = os.path.join(BASE, ".agentrouter-key")
+KEY_FILE = os.path.join(BASE, ".xingchi-key")
 ADMIN_FILE = os.path.join(BASE, ".admin-token")
 GAME_CONF = os.path.join(GAME_DIR, "game.json")
 ENGINE_URL = "http://127.0.0.1:8791"
-MODEL = "agentrouter/gpt-6.2-astra"
-# Game metering rates for life burn (USD per 1M tokens). The $1k-capped
-# AgentRouter key is the hard real-money backstop behind these rates.
+MODEL = "gpt-6.1-sol"  # Xingchi GPT group, via Codex
+# Game metering rates for life burn (USD per 1M tokens). Xingchi quota
+# ($600/day check-in) is the real backstop behind these rates.
 RATE_IN, RATE_OUT = 4.0, 20.0
-TURN_TIMEOUT = 420  # seconds per agent turn
+TURN_TIMEOUT = 600  # seconds per agent turn
 
 NAME_POOL = [
     "VIPER", "GHOST", "RAZOR", "BLITZ", "NOVA", "SNIPER", "HAVOC", "TURBO",
@@ -198,20 +198,16 @@ def rankings():
 
 # --- setup ------------------------------------------------------------------
 
-ROOM_OPENCODE = {
-    "$schema": "https://opencode.ai/config.json",
-    "provider": {
-        "agentrouter": {
-            "npm": "@ai-sdk/openai@3.0.105",
-            "name": "AgentRouter",
-            "options": {"baseURL": "https://agentrouter.org/v1",
-                        "apiKey": "{file:%s}" % KEY_FILE.replace(os.sep, "/")},
-            "models": {"gpt-6.2-astra": {"name": "GPT-6.2 Astra"}},
-        }
-    },
-    "model": MODEL,
-    "permission": {"external_directory": "deny"},
-}
+ROOM_CODEX_CONFIG = """model = "gpt-6.1-sol"
+model_provider = "xingchi"
+approval_policy = "never"
+
+[model_providers.xingchi]
+name = "Xingchi"
+base_url = "https://api.xingchiapi.com/v1"
+env_key = "XINGCHI_API_KEY"
+wire_api = "responses"
+"""
 
 
 def setup(n_agents=10, balance=100.0):
@@ -238,8 +234,9 @@ def setup(n_agents=10, balance=100.0):
         shutil.copy(os.path.join(ENGINE_DIR, "trade.py"), room)
         json.dump({"agent_id": aid, "token": token, "engine_url": ENGINE_URL},
                   open(os.path.join(room, "agent_config.json"), "w"), indent=1)
-        json.dump(ROOM_OPENCODE, open(os.path.join(room, "opencode.json"), "w"),
-                  indent=1)
+        os.makedirs(os.path.join(room, "codex-home"))
+        with open(os.path.join(room, "codex-home", "config.toml"), "w") as f:
+            f.write(ROOM_CODEX_CONFIG)
         with open(os.path.join(room, "strategy.md"), "w") as f:
             f.write("# Strategy — not written yet.\n")
         http("/register", {"agent_id": aid, "name": name, "token": token,
@@ -282,14 +279,22 @@ def mock_turn(agent, prompt):
 
 
 def live_turn(agent, prompt):
-    opencode_bin = (shutil.which("opencode")
-                    or os.path.expanduser("~/.local/bin/opencode"))
-    cmd = [opencode_bin, "run", "--format", "json", "-m", MODEL,
-           "--dir", agent["room"], "--auto", prompt]
+    codex_bin = (shutil.which("codex")
+                 or os.path.expanduser("~/.local/bin/codex"))
+    env = dict(os.environ)
+    env["CODEX_HOME"] = os.path.join(agent["room"], "codex-home")
+    try:
+        env["XINGCHI_API_KEY"] = open(KEY_FILE).read().strip()
+    except OSError:
+        pass
+    base = [codex_bin, "exec"]
     if agent["session"]:
-        cmd[2:2] = ["--session", agent["session"]]
+        base += ["resume", agent["session"]]
+    cmd = base + ["--json", "--skip-git-repo-check",
+                  "-s", "workspace-write", prompt]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True,
+                           cwd=agent["room"], env=env,
                            stdin=subprocess.DEVNULL, timeout=TURN_TIMEOUT)
     except subprocess.TimeoutExpired:
         return {"text": "", "session": agent["session"], "tokens_in": 0,
@@ -301,16 +306,16 @@ def live_turn(agent, prompt):
             ev = json.loads(line)
         except ValueError:
             continue
-        session = ev.get("sessionID") or session
-        part = ev.get("part") or {}
-        if ev.get("type") == "text":
-            texts.append(part.get("text", ""))
-        if ev.get("type") == "step_finish":
-            tk = part.get("tokens") or {}
-            cache = tk.get("cache") or {}
-            tin += (tk.get("input", 0) + cache.get("read", 0)
-                    + cache.get("write", 0))
-            tout += tk.get("output", 0)
+        if ev.get("type") == "thread.started":
+            session = ev.get("thread_id") or session
+        item = ev.get("item") or {}
+        if (ev.get("type") == "item.completed"
+                and item.get("type") == "agent_message"):
+            texts.append(item.get("text", ""))
+        if ev.get("type") == "turn.completed":
+            usage = ev.get("usage") or {}
+            tin += usage.get("input_tokens", 0)
+            tout += usage.get("output_tokens", 0)
     return {"text": "\n".join(texts).strip(), "session": session,
             "tokens_in": tin, "tokens_out": tout,
             "ok": bool(texts) or p.returncode == 0,
@@ -352,7 +357,7 @@ def broadcast(game, template, mock=False, **values):
 
     def one(pair):
         idx, aid = pair
-        time.sleep(idx * 3)  # stagger starts: avoids opencode DB lock storms
+        time.sleep(idx * 8)  # stagger starts: eases Xingchi free-tier queueing
         a = game["agents"][aid]
         vals = {"name": a["name"], "number": a["number"], **values}
         prompt = render_tpl(template, vals)
