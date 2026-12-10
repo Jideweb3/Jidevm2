@@ -18,7 +18,7 @@ Usage:
 Mock mode uses fake agents (no API spend) to dry-run the whole game.
 Stdlib only.
 """
-import json, os, random, secrets, shutil, subprocess, sys, time
+import json, os, random, secrets, shutil, subprocess, sys, threading, time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -37,6 +37,59 @@ MODEL = "gpt-6.1-sol"  # Xingchi GPT group, via Codex
 # ($600/day check-in) is the real backstop behind these rates.
 RATE_IN, RATE_OUT = 0.0, 0.0  # NO API COST (Jide, 2026-12-10): $100 is pure trading capital
 TURN_TIMEOUT = 600  # seconds per agent turn
+BOARD_URL = "https://eod-live.boostnest.workers.dev"
+PUSH_SECRET_FILE = os.path.join(BASE, ".push-secret")
+CONTROL = {"announcements": [], "end_stage": False, "end_game": False}
+CONTROL_LOCK = threading.Lock()
+
+
+def control_poller():
+    """Poll the board worker for admin commands from Muse/Jide:
+    {type: announce, text} -> injected at the top of every agent's next turn
+    {type: end_stage}      -> stage ends at the next heartbeat boundary
+    {type: end_game}       -> game ends, leader crowned"""
+    try:
+        secret = open(PUSH_SECRET_FILE).read().strip()
+    except OSError:
+        log("CONTROL: no push secret file — remote control disabled")
+        return
+    while True:
+        try:
+            req = urllib.request.Request(
+                BOARD_URL + "/control",
+                headers={"x-push-secret": secret,
+                         "User-Agent": "eod-orchestrator"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                cmds = json.loads(r.read() or b"[]")
+            for c in cmds:
+                with CONTROL_LOCK:
+                    if c.get("type") == "announce" and c.get("text"):
+                        CONTROL["announcements"].append(c["text"])
+                        log(f"📣 ADMIN ANNOUNCEMENT QUEUED: {c['text'][:120]}")
+                    elif c.get("type") == "end_stage":
+                        CONTROL["end_stage"] = True
+                        log("⏹️ ADMIN: end_stage received")
+                    elif c.get("type") == "end_game":
+                        CONTROL["end_game"] = True
+                        log("⏹️ ADMIN: end_game received")
+        except Exception as e:
+            log(f"CONTROL poll failed: {e}")
+        time.sleep(15)
+
+
+def take_announcements():
+    with CONTROL_LOCK:
+        ann = CONTROL["announcements"]
+        CONTROL["announcements"] = []
+        return ann
+
+
+def announcement_prefix():
+    ann = take_announcements()
+    if not ann:
+        return ""
+    return ("📣 ANNOUNCEMENT FROM THE ARENA MASTER — READ FIRST:\n"
+            + "\n".join(ann) + "\n\n---\n\n")
 
 NAME_POOL = [
     "VIPER", "GHOST", "RAZOR", "BLITZ", "NOVA", "SNIPER", "HAVOC", "TURBO",
@@ -400,6 +453,7 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
     """Checkpointed game flow. Every completed step is recorded in
     game['cp'] on disk, so if the box dies mid-game, `resume` continues
     exactly where it stopped: same sessions, same ledgers, same stage."""
+    threading.Thread(target=control_poller, daemon=True).start()
     game = load_game()
     if not start_engine(fresh=False):
         log("ENGINE NOT RUNNING — run setup first")
@@ -429,6 +483,9 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
         game = load_game(); game["cp"]["forge"] = True; save_game(game)
     hb_per_stage = max(1, int(stage_minutes // heartbeat_minutes) - 1)
     for stage in range(cp["stage"], stages + 1):
+        if CONTROL["end_game"]:
+            log("⏹️ Game ended early by admin command — leader crowned")
+            break
         game = load_game()
         _, alive_rank = rankings()
         if len(alive_rank) <= 1:
@@ -445,9 +502,15 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
         for hb in range(game["cp"]["hb"], hb_per_stage):
             time.sleep(min(hb_secs, max(0, stage_secs - elapsed)))
             elapsed += hb_secs
+            if CONTROL["end_stage"] or CONTROL["end_game"]:
+                log("⏹️ Stage ended early by admin command")
+                CONTROL["end_stage"] = False
+                break
             game = load_game()
             eq, alive_rank = rankings()
             rank_of = {v["name"]: i + 1 for i, v in enumerate(alive_rank)}
+            prefix = announcement_prefix()
+            jobs = []
             for aid, a in list(game["agents"].items()):
                 if not a["alive"]:
                     continue
@@ -457,8 +520,16 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
                         "rank": rank_of.get(a["name"], 0),
                         "target_note": ROUND1_NOTE if stage == 1 else "",
                         "positions_summary": positions_summary(aid)}
-                prompt = render_tpl("heartbeat", vals)
+                jobs.append((aid, prefix + render_tpl("heartbeat", vals)))
+            # PARALLEL heartbeat: all agents wake together (was sequential —
+            # a major cause of stage drift, fixed 2026-12-10)
+            def hb_one(pair):
+                idx, (aid, prompt) = pair
+                time.sleep(idx * 3)
                 run_turn(game, aid, prompt, mock=mock)
+            with ThreadPoolExecutor(max_workers=len(jobs) or 1) as ex:
+                list(ex.map(hb_one, enumerate(jobs)))
+            game = load_game()
             game["cp"]["hb"] = hb + 1
             save_game(game)
         time.sleep(0 if mock else max(0, stage_secs - elapsed))
