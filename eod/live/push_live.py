@@ -105,7 +105,19 @@ def build_payload():
         except Exception:
             pass
         feed.append(entry)
+    # --- rooms snapshot: strategy + turn log per agent, so the champion's
+    # real playbook survives the runner (Jide, 2026-12-10) ---
+    rooms = {}
+    for aid, a in game["agents"].items():
+        snap = {}
+        for fname, cap in (("strategy.md", 4000), ("TURN_LOG.md", 6000)):
+            try:
+                snap[fname] = open(os.path.join(a["room"], fname)).read()[-cap:]
+            except Exception:
+                snap[fname] = ""
+        rooms[a["name"]] = snap
     return {"ts": int(time.time()), "rows": rows, "feed": feed,
+            "rooms": rooms,
             "stage": min(cp.get("stage", 1), run.get("stages", 3)),
             "stages": run.get("stages", 3),
             "stage_minutes": run.get("stage_minutes", 30),
