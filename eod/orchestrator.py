@@ -202,7 +202,7 @@ ROOM_OPENCODE = {
     "$schema": "https://opencode.ai/config.json",
     "provider": {
         "agentrouter": {
-            "npm": "@ai-sdk/openai",
+            "npm": "@ai-sdk/openai@3.0.105",
             "name": "AgentRouter",
             "options": {"baseURL": "https://agentrouter.org/v1",
                         "apiKey": "{file:%s}" % KEY_FILE.replace(os.sep, "/")},
