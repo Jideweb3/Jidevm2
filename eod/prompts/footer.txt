@@ -1,5 +1,5 @@
 --- ALWAYS REMEMBER ---
-Every decision, thought and tool call EATS your balance. Check your balance BEFORE and AFTER any big work.
+Thinking, tool calls and backtesting are FREE - no API cost, no limits. Only your trades move your balance. Use every allowance you have.
 Commands: /balance (your life) - /positions (your open trades + live P&L) - /leaderboard (your rank)
 Check /leaderboard BEFORE you decide - it updates LIVE, and your rank can fall while you think.
 During a trade, check /positions - price moves while you sleep between heartbeats.
