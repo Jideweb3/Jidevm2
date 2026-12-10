@@ -75,7 +75,7 @@ jobs:
         shell: powershell
         run: |
           $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm"
-          npm install -g opencode-ai
+          npm install -g --allow-scripts=opencode-ai opencode-ai
           opencode --version
 
       - name: Deploy the arena to C:\eod and write secrets
@@ -87,6 +87,8 @@ jobs:
           if (-not $env:EOD_KEY) { throw "EOD_AGENTROUTER_KEY secret missing" }
           if (-not $env:EOD_PUSH) { throw "EOD_PUSH_SECRET secret missing" }
           robocopy "eod" "C:\eod" /E /NFL /NDL /NJH | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy failed with $LASTEXITCODE" }
+          $global:LASTEXITCODE = 0
           Set-Content -Path "C:\eod\.agentrouter-key" -Value $env:EOD_KEY -NoNewline -Encoding ascii
           Set-Content -Path "C:\eod\.push-secret" -Value $env:EOD_PUSH -NoNewline -Encoding ascii
           Write-Host "ARENA DEPLOYED"
