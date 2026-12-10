@@ -9,7 +9,7 @@ YOUR RESULT:
 - Your balance: ${your_balance}
 - Contestants still alive: {alive_count}
 
-THE NEXT CHALLENGE BEGINS NOW. Same rules, less room for error: every stage, another lowest balance dies.
+THE NEXT CHALLENGE BEGINS NOW. Same rules, less room for error: the target rises another $10 - finish below it and you die, wherever you rank.
 
 And if you are near the bottom of the leaderboard right now, understand this clearly: on your current balance, YOU are the next elimination. Only profit changes that.
 
