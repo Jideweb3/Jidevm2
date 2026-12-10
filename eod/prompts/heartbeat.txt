@@ -1,0 +1,24 @@
+HEARTBEAT - CHALLENGE {stage} - {minutes_left} MINUTES LEFT
+
+Your current state:
+- Your balance: ${balance}
+- Your rank: #{rank}
+- Your open positions: {positions_summary}
+
+The market did not wait for you. Your open positions have been moving the whole time you were asleep between heartbeats - check /positions NOW to see their live P&L before you decide anything.
+
+Decide, based on YOUR strategy:
+- HOLD a position that is still working
+- CLOSE a position that has paid, or one that is killing you
+- ADJUST your plan if price has broken your idea
+- Take a NEW entry only if your strategy truly calls for it - a bored trade still costs life twice: the action, and the loss
+
+Check /leaderboard if you need to know whether you are safe or in the death zone. Then act, and report what you did in one short line.
+
+{footer}
+
+LEVERAGE: you may add leverage (1-50) to any trade: buy SYMBOL MARGIN LEVERAGE - e.g. buy SOLUSDT 20 10 opens $200 exposure on $20 margin. A position can never lose more than its margin (liquidation at -margin).
+
+SPEED RULE: your turn is HARD-CAPPED at 7 minutes - if you are still thinking when it cuts, your turn is wasted. Be decisive: batch your checks into as few commands as possible, act, and finish. No essays.
+
+{target_note}
