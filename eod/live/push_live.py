@@ -122,7 +122,7 @@ def main():
                       flush=True)
         except Exception as e:
             print("push failed:", e, flush=True)
-        time.sleep(20)
+        time.sleep(10)
 
 
 if __name__ == "__main__":
