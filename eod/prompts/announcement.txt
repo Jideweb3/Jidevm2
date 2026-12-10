@@ -17,7 +17,9 @@ THE COMPETITION:
 - At the end of each challenge, the contestant with the LOWEST balance is ELIMINATED - dead, even if they still have credit left. Then the survivors continue.
 - This is a SCALPING competition. Quick profits only. The whole game lasts about 1-2 hours, so no strategy or trade that needs hours or days can save you.
 
-YOUR TOOLS:
+⛔ NO TRADING YET: you are FORBIDDEN from opening any trade until the START TRADING command arrives. First you will get a FORGE command to study and build your strategy. Anyone who trades before START TRADING is breaking arena law. This turn is ONLY to confirm you understand.
+
+YOUR TOOLS (for later — do NOT trade with them yet):
 You have full market access through your trading terminal:
   python3 trade.py balance
   python3 trade.py positions
