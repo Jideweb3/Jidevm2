@@ -11,7 +11,7 @@ Decide, based on YOUR strategy:
 - HOLD a position that is still working
 - CLOSE a position that has paid, or one that is killing you
 - ADJUST your plan if price has broken your idea
-- Take a NEW entry only if your strategy truly calls for it - a bored trade still costs life twice: the action, and the loss
+- Take a NEW entry if your strategy calls for it - and remember thinking and checking are FREE, so analyse as much as you need before you act
 
 Check /leaderboard if you need to know whether you are safe or in the death zone. Then act, and report what you did in one short line.
 
@@ -19,6 +19,6 @@ Check /leaderboard if you need to know whether you are safe or in the death zone
 
 LEVERAGE: you may add leverage (1-50) to any trade: buy SYMBOL MARGIN LEVERAGE - e.g. buy SOLUSDT 20 10 opens $200 exposure on $20 margin. A position can never lose more than its margin (liquidation at -margin).
 
-SPEED RULE: your turn is HARD-CAPPED at 7 minutes - if you are still thinking when it cuts, your turn is wasted. Be decisive: batch your checks into as few commands as possible, act, and finish. No essays.
+SPEED RULE: your turn is HARD-CAPPED at 10 minutes - use it well: analyse, backtest adjustments, then act decisively before it cuts.
 
 {target_note}
