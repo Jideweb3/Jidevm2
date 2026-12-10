@@ -490,7 +490,8 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
     if not cp["forge"]:
         broadcast(game, "forge", mock=mock)
         game = load_game(); game["cp"]["forge"] = True; save_game(game)
-    hb_per_stage = max(1, int(stage_minutes // heartbeat_minutes) - 1)
+    hb_per_stage = (max(1, int(stage_minutes // heartbeat_minutes) - 1)
+                    if heartbeat_minutes else 0)  # 0 = NO SLEEP continuous (Jide 2026-12-10)
     for stage in range(cp["stage"], stages + 1):
         if CONTROL["end_game"]:
             log("⏹️ Game ended early by admin command — leader crowned")
@@ -508,6 +509,39 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
         stage_secs = 2 if mock else stage_minutes * 60
         hb_secs = 1 if mock else heartbeat_minutes * 60
         elapsed = game["cp"]["hb"] * hb_secs
+        if not heartbeat_minutes and not mock:
+            # NO SLEEP: each agent loops turn-after-turn until stage deadline.
+            # Thinking is free + 1 key per agent (Jide 2026-12-10).
+            deadline = time.time() + stage_secs
+            prefix = announcement_prefix()
+            def agent_loop(pair):
+                idx, (aid, a) = pair
+                time.sleep(idx * 3)
+                first = True
+                while time.time() < deadline:
+                    if CONTROL["end_stage"] or CONTROL["end_game"]:
+                        return
+                    g = load_game()
+                    if not g["agents"].get(aid, {}).get("alive"):
+                        return
+                    eq, alive_rank = rankings()
+                    rank_of = {v["name"]: i + 1 for i, v in enumerate(alive_rank)}
+                    vals = {"stage": stage,
+                            "minutes_left": max(0, int((deadline - time.time()) / 60)),
+                            "balance": f"{eq.get(aid, {}).get('equity', 0):.2f}",
+                            "rank": rank_of.get(a["name"], 0),
+                            "target_note": target_note(stage, target1),
+                            "positions_summary": positions_summary(aid)}
+                    prompt = (prefix if first else "") + render_tpl("heartbeat", vals)
+                    first = False
+                    run_turn(g, aid, prompt, mock=mock)
+            game = load_game()
+            jobs = [(aid, a) for aid, a in list(game["agents"].items()) if a["alive"]]
+            with ThreadPoolExecutor(max_workers=len(jobs) or 1) as ex:
+                list(ex.map(agent_loop, enumerate(jobs)))
+            if CONTROL["end_stage"]:
+                CONTROL["end_stage"] = False
+            elapsed = stage_secs
         for hb in range(game["cp"]["hb"], hb_per_stage):
             time.sleep(min(hb_secs, max(0, stage_secs - elapsed)))
             elapsed += hb_secs
