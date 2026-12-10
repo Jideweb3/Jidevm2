@@ -60,6 +60,17 @@ jobs:
         working-directory: eod
         run: python orchestrator.py setup
 
+      - name: Warm up OpenCode (first run is slow)
+        shell: pwsh
+        working-directory: eod
+        timeout-minutes: 6
+        run: |
+          $room = Get-ChildItem "game/rooms" -Directory | Select-Object -First 1
+          Write-Host "Warming up in $($room.FullName)"
+          Push-Location $room.FullName
+          opencode run --format json -m agentrouter/gpt-6.2-astra --auto "Reply with exactly: OK"
+          Pop-Location
+
       - name: RUN THE GAME
         shell: pwsh
         working-directory: eod
