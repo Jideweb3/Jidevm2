@@ -1,0 +1,126 @@
+name: Cloud PC — Earn or Die
+
+# The interactive Cloud PC (Tailscale + RDP + SSH) with the Earn or Die
+# game running on it. Muse has SSH access (key below) so he can set up,
+# watch and fix the game live while it runs.
+# Needs repo secrets: TAILSCALE_AUTHKEY, EOD_AGENTROUTER_KEY, EOD_PUSH_SECRET.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cloud-pc-eod:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Turn on Remote Desktop and create both users
+        shell: powershell
+        run: |
+          $testPw = 'TestPC-2026x'
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 0
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "SecurityLayer" -Value 0
+          net user RDP $testPw /add
+          net localgroup administrators RDP /add
+          net localgroup "Remote Desktop Users" RDP /add
+          net user CLAUDE $testPw /add
+          net localgroup administrators CLAUDE /add
+          net localgroup "Remote Desktop Users" CLAUDE /add
+          net accounts /lockoutthreshold:0
+          Write-Host "USERS CREATED (password in file, as per standing method)"
+
+      - name: Install Tailscale
+        shell: powershell
+        run: |
+          $url = "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi"
+          Invoke-WebRequest -Uri $url -OutFile "$env:TEMP\tailscale.msi"
+          Start-Process msiexec.exe -ArgumentList "/i", "$env:TEMP\tailscale.msi", "/quiet", "/norestart" -Wait
+
+      - name: Join Tailscale with a fixed name
+        shell: powershell
+        run: |
+          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey "${{ secrets.TAILSCALE_AUTHKEY }}" --hostname "jide-cloudpc"
+          Start-Sleep -Seconds 5
+          $ip = & "C:\Program Files\Tailscale\tailscale.exe" ip -4
+          Write-Host "==============================================="
+          Write-Host " CLOUD PC READY"
+          Write-Host " RDP/SSH:  jide-cloudpc   (or $ip)"
+          Write-Host " Users:    RDP (Jide) / CLAUDE (Muse)"
+          Write-Host "==============================================="
+
+      - name: Enable OpenSSH server for Muse (key auth)
+        shell: powershell
+        run: |
+          Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+          Start-Service sshd
+          Set-Service -Name sshd -StartupType 'Automatic'
+          # Muse's public key (public, safe to keep in the file)
+          $key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPYNs63zuvp0aejqdeuBlNoSnDg/zZBGHR4MDOcdsEnp hatch'
+          $kf = "C:\ProgramData\ssh\administrators_authorized_keys"
+          Set-Content -Path $kf -Value $key -Encoding ascii
+          icacls $kf /inheritance:r /grant "SYSTEM:F" /grant "BUILTIN\Administrators:F" | Out-Null
+          Restart-Service sshd
+          Write-Host "SSH READY"
+
+      - name: Install Python and Node
+        shell: powershell
+        run: |
+          choco install python312 nodejs-lts -y --no-progress
+          Write-Host "TOOLS INSTALLED"
+
+      - name: Install OpenCode
+        shell: powershell
+        run: |
+          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm"
+          npm install -g opencode-ai
+          opencode --version
+
+      - name: Deploy the arena to C:\eod and write secrets
+        shell: powershell
+        env:
+          EOD_KEY: ${{ secrets.EOD_AGENTROUTER_KEY }}
+          EOD_PUSH: ${{ secrets.EOD_PUSH_SECRET }}
+        run: |
+          if (-not $env:EOD_KEY) { throw "EOD_AGENTROUTER_KEY secret missing" }
+          if (-not $env:EOD_PUSH) { throw "EOD_PUSH_SECRET secret missing" }
+          robocopy "eod" "C:\eod" /E /NFL /NDL /NJH | Out-Null
+          Set-Content -Path "C:\eod\.agentrouter-key" -Value $env:EOD_KEY -NoNewline -Encoding ascii
+          Set-Content -Path "C:\eod\.push-secret" -Value $env:EOD_PUSH -NoNewline -Encoding ascii
+          Write-Host "ARENA DEPLOYED"
+
+      - name: Setup game and start pusher
+        shell: powershell
+        run: |
+          cd C:\eod
+          C:\Python312\python.exe orchestrator.py setup
+          Start-Process C:\Python312\python.exe -ArgumentList "live/push_live.py" -WorkingDirectory "C:\eod" -WindowStyle Hidden
+          Write-Host "GAME SET UP, PUSHER RUNNING"
+
+      - name: Warm up OpenCode (first run is slow; failure is not fatal)
+        shell: powershell
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm"
+          $room = Get-ChildItem "C:\eod\game\rooms" -Directory | Select-Object -First 1
+          Push-Location $room.FullName
+          opencode run --format json -m agentrouter/gpt-6.2-astra --auto "Reply with exactly: OK"
+          Pop-Location
+
+      - name: START THE GAME (detached, logs to C:\eod\game\pc-game.log)
+        shell: powershell
+        run: |
+          $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";$env:APPDATA\npm;C:\Python312"
+          Start-Process C:\Python312\python.exe -ArgumentList "orchestrator.py run-game --stages 3 --stage-minutes 30 --heartbeat-minutes 5 --target 110" -WorkingDirectory "C:\eod" -RedirectStandardOutput "C:\eod\game\pc-game.log" -RedirectStandardError "C:\eod\game\pc-game.err" -WindowStyle Hidden
+          Write-Host "GAME STARTED"
+
+      - name: Keep alive (about 5h30)
+        shell: powershell
+        run: |
+          for ($i = 1; $i -le 64; $i++) {
+            Write-Host "Cloud PC Active - block $i of 64"
+            Start-Sleep -Seconds 300
+          }
