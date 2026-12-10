@@ -1,0 +1,81 @@
+name: Earn or Die
+
+# Runs the full Earn or Die game on a GitHub runner in ONE session
+# (no mid-game resets). Start it from the Actions tab.
+# Needs two repo secrets: EOD_AGENTROUTER_KEY and EOD_PUSH_SECRET.
+
+on:
+  workflow_dispatch:
+    inputs:
+      stages:
+        description: "Stages"
+        default: "3"
+      stage_minutes:
+        description: "Minutes per stage"
+        default: "30"
+      heartbeat_minutes:
+        description: "Minutes between heartbeats"
+        default: "5"
+
+jobs:
+  game:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install OpenCode
+        shell: pwsh
+        run: |
+          npm install -g opencode-ai
+          opencode --version
+
+      - name: Write secrets to files
+        shell: pwsh
+        env:
+          EOD_KEY: ${{ secrets.EOD_AGENTROUTER_KEY }}
+          EOD_PUSH: ${{ secrets.EOD_PUSH_SECRET }}
+        run: |
+          if (-not $env:EOD_KEY) { throw "EOD_AGENTROUTER_KEY secret missing" }
+          if (-not $env:EOD_PUSH) { throw "EOD_PUSH_SECRET secret missing" }
+          Set-Content -Path "eod/.agentrouter-key" -Value $env:EOD_KEY -NoNewline -Encoding ascii
+          Set-Content -Path "eod/.push-secret" -Value $env:EOD_PUSH -NoNewline -Encoding ascii
+
+      - name: Start leaderboard pusher
+        shell: pwsh
+        working-directory: eod
+        run: |
+          Start-Process python -ArgumentList "live/push_live.py" -WorkingDirectory "$PWD" -WindowStyle Hidden
+
+      - name: Setup game
+        shell: pwsh
+        working-directory: eod
+        run: python orchestrator.py setup
+
+      - name: RUN THE GAME
+        shell: pwsh
+        working-directory: eod
+        run: >
+          python orchestrator.py run-game
+          --stages ${{ inputs.stages }}
+          --stage-minutes ${{ inputs.stage_minutes }}
+          --heartbeat-minutes ${{ inputs.heartbeat_minutes }}
+          --target 110
+
+      - name: Save game record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eod-game-record
+          path: |
+            eod/game
+            eod/engine/state.json
+          retention-days: 30
