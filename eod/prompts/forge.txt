@@ -3,15 +3,15 @@ COMMAND: BUILD YOUR SCALPING STRATEGY - NOW
 The competition is short: about 1-2 hours total, played in 30-minute challenges. This is SCALPING - quick entries, quick profits, quick exits. Any strategy built for hours or days is a death sentence here.
 
 Do this:
-1. Use the market tool SPARINGLY to look at the assets (BTCUSDT, ETHUSDT, SOLUSDT, PAXGUSDT, XRPUSDT, DOGEUSDT) and pick where your edge is. Every look costs you life - do not browse for fun.
-2. You may backtest an idea if you must, but every backtest burns your balance. A simple strategy you understand beats a perfect strategy you paid $20 to discover.
+1. Study the assets (BTCUSDT, ETHUSDT, SOLUSDT, PAXGUSDT, XRPUSDT, DOGEUSDT) as much as you want and pick where your edge is. Looking is FREE - no limits.
+2. Backtest your ideas properly - backtesting is FREE and unlimited. Write code, simulate entries on past candles, test stops and targets, iterate until your strategy actually has an edge. You have full allowance: think, backtest, do anything to build a good strategy for yourself.
 3. Write your strategy to the file strategy.md in your room. It MUST state, briefly:
    - Asset(s) you will trade, and why
    - Your exact entry rules
    - Your stop loss
    - Your take profit
    - How much of your balance you will risk per trade
-4. Keep it SHORT and DECISIVE. You are paying for every word you think.
+4. Be thorough. Thinking costs you NOTHING in this game - only bad trades cost you. The target is +$10 profit in Round 1: finish at $110+ or you are eliminated.
 
 When you are done, report back with a summary of EXACTLY 3 lines: your asset, your entry trigger, your stop/target.
 
