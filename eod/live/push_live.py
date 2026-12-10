@@ -84,12 +84,28 @@ def build_payload():
         meta["stage_open"] = bool(cp.get("stage_open"))
         save_meta(meta)
     events = []
-    logp = os.path.join(BASE, "game", "live-game.log")
-    if os.path.exists(logp):
-        for line in open(logp):
-            if "ELIMINATION" in line or "WINNER" in line or "RESUME" in line:
-                events.append(line.strip().split("] ", 1)[-1])
-    return {"ts": int(time.time()), "rows": rows,
+    for logname in ("game.log", "live-game.log"):
+        logp = os.path.join(BASE, "game", logname)
+        if os.path.exists(logp):
+            for line in open(logp):
+                if any(k in line for k in ("ELIMINATION", "WINNER", "RESUME",
+                                           "BROADCAST", "turn ", "STAGE",
+                                           "FAILED", "DEAD")):
+                    events.append(line.strip().split("] ", 1)[-1])
+            break
+    events = events[-12:]
+    # --- agent feed: each agent's latest turn words, for ringside eyes ---
+    feed = []
+    for aid, a in game["agents"].items():
+        entry = {"name": a["name"], "turn": a["turns"], "text": ""}
+        try:
+            raw = open(os.path.join(a["room"], "TURN_LOG.md")).read()
+            last = raw.rsplit("## Turn", 1)[-1]
+            entry["text"] = last.split("\n", 1)[-1].strip()[:400] if "\n" in last else ""
+        except Exception:
+            pass
+        feed.append(entry)
+    return {"ts": int(time.time()), "rows": rows, "feed": feed,
             "stage": min(cp.get("stage", 1), run.get("stages", 3)),
             "stages": run.get("stages", 3),
             "stage_minutes": run.get("stage_minutes", 30),
