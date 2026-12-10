@@ -207,6 +207,9 @@ name = "Xingchi"
 base_url = "https://api.xingchiapi.com/v1"
 env_key = "XINGCHI_API_KEY"
 wire_api = "responses"
+
+[sandbox_workspace_write]
+network_access = true
 """
 
 
