@@ -418,8 +418,10 @@ def run_turn(game, aid, prompt, mock=False):
             log(f"adjust failed for {aid}: {e}")
     with open(os.path.join(agent["room"], "TURN_LOG.md"), "a") as f:
         f.write(f"\n## Turn {agent['turns']} — burn ${burn}\n{res['text']}\n")
+        if not res['ok']:
+            f.write(f"\n⚠️ FAILED error: {str(res.get('error',''))[-500:]}\n")
     log(f"{agent['name']}: turn {agent['turns']} burn ${burn} "
-        f"{'OK' if res['ok'] else 'FAILED ' + str(res.get('error', ''))[:80]}")
+        f"{'OK' if res['ok'] else 'FAILED ' + str(res.get('error', ''))[-300:]}")
     return res
 
 
@@ -514,6 +516,7 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
             # Thinking is free + 1 key per agent (Jide 2026-12-10).
             deadline = time.time() + stage_secs
             prefix = announcement_prefix()
+            fails = {}
             def agent_loop(pair):
                 idx, (aid, a) = pair
                 time.sleep(idx * 3)
@@ -534,7 +537,19 @@ def run_game(stages=3, stage_minutes=30, heartbeat_minutes=5, mock=False,
                             "positions_summary": positions_summary(aid)}
                     prompt = (prefix if first else "") + render_tpl("heartbeat", vals)
                     first = False
-                    run_turn(g, aid, prompt, mock=mock)
+                    res = run_turn(g, aid, prompt, mock=mock)
+                    if not res.get("ok"):
+                        fails[aid] = fails.get(aid, 0) + 1
+                        if fails[aid] >= 3:
+                            # wedged session: drop it, next turn starts fresh
+                            g2 = load_game()
+                            g2["agents"][aid]["session"] = None
+                            save_game(g2)
+                            fails[aid] = 0
+                            log(f"{a['name']}: session reset after repeated FAILED")
+                        time.sleep(45)  # backoff, never hammer a dead pipe
+                    else:
+                        fails[aid] = 0
             game = load_game()
             jobs = [(aid, a) for aid, a in list(game["agents"].items()) if a["alive"]]
             with ThreadPoolExecutor(max_workers=len(jobs) or 1) as ex:
