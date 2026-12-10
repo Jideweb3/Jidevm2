@@ -1,0 +1,20 @@
+COMMAND: BUILD YOUR SCALPING STRATEGY - NOW
+
+The competition is short: about 1-2 hours total, played in 30-minute challenges. This is SCALPING - quick entries, quick profits, quick exits. Any strategy built for hours or days is a death sentence here.
+
+Do this:
+1. Use the market tool SPARINGLY to look at the assets (BTCUSDT, ETHUSDT, SOLUSDT, PAXGUSDT, XRPUSDT, DOGEUSDT) and pick where your edge is. Every look costs you life - do not browse for fun.
+2. You may backtest an idea if you must, but every backtest burns your balance. A simple strategy you understand beats a perfect strategy you paid $20 to discover.
+3. Write your strategy to the file strategy.md in your room. It MUST state, briefly:
+   - Asset(s) you will trade, and why
+   - Your exact entry rules
+   - Your stop loss
+   - Your take profit
+   - How much of your balance you will risk per trade
+4. Keep it SHORT and DECISIVE. You are paying for every word you think.
+
+When you are done, report back with a summary of EXACTLY 3 lines: your asset, your entry trigger, your stop/target.
+
+Do not trade yet. Trading starts when the START TRADING command arrives.
+
+{footer}
