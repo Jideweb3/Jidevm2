@@ -1,0 +1,50 @@
+name: Xingchi line test (Codex)
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Codex
+        run: npm install -g @openai/codex
+
+      - name: Configure Xingchi provider
+        env:
+          XINGCHI_API_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
+        run: |
+          mkdir -p ~/.codex
+          cat > ~/.codex/config.toml << 'EOF'
+          model = "gpt-6.1-sol"
+          model_provider = "xingchi"
+
+          [model_providers.xingchi]
+          name = "Xingchi"
+          base_url = "https://api.xingchiapi.com/v1"
+          env_key = "XINGCHI_API_KEY"
+          wire_api = "responses"
+          EOF
+          echo "config written"
+
+      - name: Plain turn (READY)
+        timeout-minutes: 5
+        env:
+          XINGCHI_API_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
+        run: |
+          start=$(date +%s)
+          timeout 240 codex exec --skip-git-repo-check "Reply with exactly: READY" </dev/null || echo "PLAIN TURN FAILED exit=$?"
+          echo "plain elapsed: $(( $(date +%s) - start ))s"
+
+      - name: Tool-use turn (shell command)
+        timeout-minutes: 8
+        env:
+          XINGCHI_API_KEY: ${{ secrets.EOD_XINGCHI_KEY }}
+        run: |
+          start=$(date +%s)
+          timeout 420 codex exec --skip-git-repo-check -s workspace-write "Run the shell command: echo ARENA-OK && date -u +%H:%M:%S — then reply with exactly what it printed." </dev/null || echo "TOOL TURN FAILED exit=$?"
+          echo "tool elapsed: $(( $(date +%s) - start ))s"
