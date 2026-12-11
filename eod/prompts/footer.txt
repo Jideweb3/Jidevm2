@@ -2,6 +2,6 @@
 Thinking, tool calls and backtesting are FREE - no API cost, no limits. Only your trades move your balance. Use every allowance you have.
 Commands: /balance (your life) - /positions (your open trades + live P&L) - /leaderboard (your rank)
 Check /leaderboard BEFORE you decide - it updates LIVE, and your rank can fall while you think.
-During a trade, check /positions - price moves while you sleep between heartbeats.
-At the end of each challenge, the LOWEST balance is ELIMINATED. Hit $0 and you die immediately.
+During a trade, check /positions - price moves every second, manage actively.
+THE TARGET RISES $10 EVERY ROUND ($110/$120/$130). Finish a round below target and you are ELIMINATED, wherever you rank. Hit $0 and you die immediately.
 THIS IS SCALPING ONLY - quick profits, no trades that need hours.
