@@ -5,20 +5,25 @@ Your current state:
 - Your rank: #{rank}
 - Your open positions: {positions_summary}
 
-NO SLEEP: you wake again immediately after this turn. Check /positions NOW for live P&L, manage your trades actively, and do not leave a bleeding position unmanaged.
+{target_note}
 
-Decide, based on YOUR strategy:
-- HOLD a position that is still working
-- CLOSE a position that has paid, or one that is killing you
-- ADJUST your plan if price has broken your idea
-- Take a NEW entry if your strategy calls for it - and remember thinking and checking are FREE, so analyse as much as you need before you act
+DO THE MATH FIRST: target minus your balance = the exact profit you still MUST make, and you have {minutes_left} minutes to make it. If you are below target, every minute flat is a minute closer to death. Sitting out is NOT safe - it is elimination on a timer.
 
-Check /leaderboard if you need to know whether you are safe or in the death zone. Then act, and report what you did in one short line.
+NO SLEEP: you wake again immediately after this turn. This is continuous scalping, not a research project.
+
+ACT THIS TURN - one of these, no exceptions:
+- HOLD only if your open position is actively moving toward closing your gap
+- CLOSE a position that has paid, or one that is killing you, then RE-ENTER on a fresh setup
+- Take a NEW entry sized to your gap: if you need $10+ and have minutes left, small safe scalps will NOT save you - use leverage and real size
+- If your strategy shows no signal, widen your scan across ALL symbols (BTC, ETH, SOL, PAXG, XRP, DOGE) - there is always a mover. "No setup" while below target is a death sentence, not discipline.
+
+BANNED THIS TURN:
+- Long analysis, backtesting or research while below target - the clock is your enemy, not the market
+- Ending your turn flat and below target without a live plan to close the gap
+- Protecting a small profit while still below target - below target you are already dead, swing properly
+
+Check /positions and /leaderboard, act, then report in one short line: balance, gap to target, what you did.
 
 {footer}
 
-LEVERAGE: you may add leverage (1-50) to any trade: buy SYMBOL MARGIN LEVERAGE - e.g. buy SOLUSDT 20 10 opens $200 exposure on $20 margin. A position can never lose more than its margin (liquidation at -margin).
-
-SPEED RULE: your turn is HARD-CAPPED at 10 minutes - use it well: analyse, backtest adjustments, then act decisively before it cuts.
-
-{target_note}
+LEVERAGE: buy SYMBOL MARGIN LEVERAGE - e.g. buy SOLUSDT 20 10 opens $200 exposure on $20 margin. A position can never lose more than its margin.
