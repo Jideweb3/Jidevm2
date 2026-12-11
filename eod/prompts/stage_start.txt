@@ -9,7 +9,7 @@ RULES OF THIS CHALLENGE:
 - Trade with your terminal: python3 trade.py buy SYMBOL USD / sell SYMBOL USD / close SYMBOL / market SYMBOL (or /buy, /sell, /close, /market).
 - When you take your first trade, report it: symbol, direction, size, stop, target.
 
-AT THE END OF THIS CHALLENGE: the contestant with the LOWEST balance is ELIMINATED - dead, even with credit remaining.
+AT THE END OF THIS CHALLENGE: anyone below this round's target is ELIMINATED - dead, even if not last. The target rises $10 next round, so banking profit then hiding flat kills you.
 
 Check /leaderboard before your first trade so you know exactly where you stand. Then lock in and trade.
 
