@@ -1,0 +1,53 @@
+name: Render Linux
+
+# Case-file film render slice on a Linux runner.
+# Inputs: kit tarball URL (tmpfiles dl link), frame range, output name.
+# Result: rendered segment uploaded back to tmpfiles, URL printed in log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      kit_url:
+        description: "Kit tarball URL"
+        required: true
+      start:
+        description: "Start frame"
+        required: true
+      end:
+        description: "End frame"
+        required: true
+      out_name:
+        description: "Output mp4 name"
+        required: false
+        default: "segment.mp4"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Machine info
+        run: |
+          nproc; free -h | head -2; python3 --version
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libcairo2-dev pkg-config > /dev/null
+          pip install -q pycairo pocketsphinx numpy opencv-python-headless Pillow
+      - name: Fetch kit
+        run: |
+          curl -sL "${{ inputs.kit_url }}" -o kit.tar.gz
+          mkdir -p kit && tar xzf kit.tar.gz -C kit
+          ls kit | head
+      - name: Render slice
+        run: |
+          cd kit
+          time python3 render_range.py ${{ inputs.start }} ${{ inputs.end }} ${{ inputs.out_name }} $(nproc)
+          ls -la ${{ inputs.out_name }}
+      - name: Upload segment
+        run: |
+          cd kit
+          curl -s -F "file=@${{ inputs.out_name }}" https://tmpfiles.org/api/v1/upload
+          echo
