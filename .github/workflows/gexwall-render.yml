@@ -1,6 +1,10 @@
 name: gexwall-render
 on:
   workflow_dispatch:
+    inputs:
+      chain:
+        type: string
+        default: ''
 permissions:
   contents: write
 jobs:
