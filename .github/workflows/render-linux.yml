@@ -38,7 +38,11 @@ jobs:
           pip install -q pycairo pocketsphinx numpy opencv-python-headless Pillow
       - name: Fetch kit
         run: |
-          curl -sL "${{ inputs.kit_url }}" -o kit.tar.gz
+          PAGE=$(curl -sL "${{ inputs.kit_url }}")
+          DL=$(echo "$PAGE" | grep -o 'href="https://tmpfiles.org/dl/[^"]*"' | head -1 | cut -d'"' -f2)
+          echo "resolved: $DL"
+          curl -sL "$DL" -o kit.tar.gz
+          file kit.tar.gz
           mkdir -p kit && tar xzf kit.tar.gz -C kit
           ls kit | head
       - name: Render slice
