@@ -1,0 +1,30 @@
+name: gexwall-render
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Render frames 270-359
+        run: |
+          set -e
+          mkdir -p work && tar xzf gexwall/pkg.tgz -C work
+          cd work/pkg
+          npm install --no-audit --no-fund
+          mkdir -p /tmp/remotion-tmp
+          TEMP=/tmp/remotion-tmp TMP=/tmp/remotion-tmp npx remotion render src/index.tsx GexWall /tmp/seg-runner.mp4 --frames=270-359 --codec=h264 --crf=16 --concurrency=4
+          ls -la /tmp/seg-runner.mp4
+      - name: Commit segment back
+        run: |
+          cp /tmp/seg-runner.mp4 gexwall/seg-runner.mp4
+          git config user.name "gexwall-render"
+          git config user.email "render@localhost"
+          git add gexwall/seg-runner.mp4
+          git commit -m "gexwall segment 270-359"
+          git push
